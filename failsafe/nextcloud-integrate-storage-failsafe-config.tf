@@ -21,6 +21,10 @@ variable "domain_name" {
   type = string
 }
 
+variable "zones" {
+  type = list(string)
+}
+
 locals {
   sa_name             = "nextcloud-sa"
   network_name        = "nextcloud-network"
@@ -38,7 +42,7 @@ locals {
   cluster_name        = "nextcloud-db-cluster"
   db_name             = "nextcloud"
   db_username         = "user"
-  domain_zone_name    = "nexcloud-domain-zone"
+  domain_zone_name    = "nextcloud-domain-zone"
   certificate_name    = "mymanagedcert"
   snapshot_name       = "nextcloud-vm-snapshot"
   tg_name             = "nextcloud-target-group"
@@ -94,7 +98,7 @@ resource "yandex_vpc_route_table" "nextcloud-rt-table" {
 
 resource "yandex_vpc_subnet" "nextcloud-subnet-a" {
   name           = local.subnet_a_name
-  zone           = "ru-central1-a"
+  zone           = var.zones[0]
   network_id     = yandex_vpc_network.nextcloud-network.id
   v4_cidr_blocks = [local.subnet-a-cidr]
   route_table_id = yandex_vpc_route_table.nextcloud-rt-table.id
@@ -102,7 +106,7 @@ resource "yandex_vpc_subnet" "nextcloud-subnet-a" {
 
 resource "yandex_vpc_subnet" "nextcloud-subnet-b" {
   name           = local.subnet_b_name
-  zone           = "ru-central1-b"
+  zone           = var.zones[1]
   network_id     = yandex_vpc_network.nextcloud-network.id
   v4_cidr_blocks = [local.subnet-b-cidr]
   route_table_id = yandex_vpc_route_table.nextcloud-rt-table.id
@@ -110,7 +114,7 @@ resource "yandex_vpc_subnet" "nextcloud-subnet-b" {
 
 resource "yandex_vpc_subnet" "nextcloud-subnet-d" {
   name           = local.subnet_d_name
-  zone           = "ru-central1-d"
+  zone           = var.zones[2]
   network_id     = yandex_vpc_network.nextcloud-network.id
   v4_cidr_blocks = [local.subnet-d-cidr]
   route_table_id = yandex_vpc_route_table.nextcloud-rt-table.id
@@ -200,7 +204,7 @@ resource "yandex_storage_bucket" "nextcloud-bucket" {
 
 resource "yandex_compute_disk" "boot-disk" {
   type     = "network-ssd"
-  zone     = "ru-central1-a"
+  zone     = var.zones[0]
   size     = "24"
   image_id = local.vm_image_id
 }
@@ -210,7 +214,7 @@ resource "yandex_compute_disk" "boot-disk" {
 resource "yandex_compute_instance" "nextcloud-vm" {
   name        = local.vm_name
   platform_id = "standard-v2"
-  zone        = "ru-central1-a"
+  zone        = var.zones[0]
 
   resources {
     cores  = "2"
@@ -228,7 +232,7 @@ resource "yandex_compute_instance" "nextcloud-vm" {
   }
 
   metadata = {
-    user-data = "#cloud-config\nusers:\n  - name: yc-user\n    groups: sudo\n    shell: /bin/bash\n    sudo: 'ALL=(ALL) NOPASSWD:ALL'\n    ssh-authorized-keys:\n      - ${file(var.ssh_key_path)}"
+    user-data = "#cloud-config\nusers:\n  - name: yc-user\n    groups: sudo\n    shell: /bin/bash\n    sudo: 'ALL=(ALL) NOPASSWD:ALL'\n    ssh_authorized_keys:\n      - ${file(var.ssh_key_path)}"
   }
 }
 
@@ -248,17 +252,17 @@ resource "yandex_mdb_mysql_cluster" "nextcloud-cluster" {
   }
 
   host {
-    zone      = "ru-central1-a"
+    zone      = var.zones[0]
     subnet_id = yandex_vpc_subnet.nextcloud-subnet-a.id
   }
 
   host {
-    zone      = "ru-central1-b"
+    zone      = var.zones[1]
     subnet_id = yandex_vpc_subnet.nextcloud-subnet-b.id
   }
 
   host {
-    zone      = "ru-central1-d"
+    zone      = var.zones[2]
     subnet_id = yandex_vpc_subnet.nextcloud-subnet-d.id
   }
 
@@ -349,8 +353,9 @@ resource "yandex_compute_instance_group" "nextcloud-ig" {
     boot_disk {
       mode = "READ_WRITE"
       initialize_params {
+        type        = "network-ssd"
         snapshot_id = yandex_compute_snapshot.nextcloud-snapshot.id
-        size     = 24
+        size        = 24
       }
     }
 
@@ -371,7 +376,7 @@ resource "yandex_compute_instance_group" "nextcloud-ig" {
   }
 
   allocation_policy {
-    zones = ["ru-central1-a","ru-central1-b","ru-central1-d"]
+    zones = var.zones
   }
 
   deploy_policy {
@@ -441,15 +446,15 @@ resource "yandex_alb_load_balancer" "nextcloud-alb" {
 
   allocation_policy {
     location {
-      zone_id   = "ru-central1-a"
+      zone_id   = var.zones[0]
       subnet_id = yandex_vpc_subnet.nextcloud-subnet-a.id
     }
     location {
-      zone_id   = "ru-central1-b"
+      zone_id   = var.zones[1]
       subnet_id = yandex_vpc_subnet.nextcloud-subnet-b.id
     }
     location {
-      zone_id   = "ru-central1-d"
+      zone_id   = var.zones[2]
       subnet_id = yandex_vpc_subnet.nextcloud-subnet-d.id
     }
   }
