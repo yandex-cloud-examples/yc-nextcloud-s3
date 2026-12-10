@@ -21,10 +21,14 @@ variable "domain_name" {
   type = string
 }
 
+variable "zones" {
+  type = list(string)
+}
+
 locals {
   sa_name             = "nextcloud-sa"
   network_name        = "nextcloud-network"
-  subnet_a_name       = "nextcloud-subnet-ru-central1-a"
+  subnet_a_name       = "nextcloud-subnet-${var.zones[0]}"
   subnet-a-cidr       = "192.168.11.0/24"
   sg_name             = "nextcloud-sg"
   gw_name             = "nextcloud-gateway"
@@ -79,7 +83,7 @@ resource "yandex_vpc_route_table" "nextcloud-rt-table" {
 
 resource "yandex_vpc_subnet" "nextcloud-subnet-a" {
   name           = local.subnet_a_name
-  zone           = "ru-central1-a"
+  zone           = var.zones[0]
   network_id     = yandex_vpc_network.nextcloud-network.id
   v4_cidr_blocks = [local.subnet-a-cidr]
   route_table_id = yandex_vpc_route_table.nextcloud-rt-table.id
@@ -169,7 +173,7 @@ resource "yandex_storage_bucket" "nextcloud-bucket" {
 
 resource "yandex_compute_disk" "boot-disk" {
   type     = "network-ssd"
-  zone     = "ru-central1-a"
+  zone     = var.zones[0]
   size     = "24"
   image_id = local.vm_image_id
 }
@@ -179,7 +183,7 @@ resource "yandex_compute_disk" "boot-disk" {
 resource "yandex_compute_instance" "nextcloud-vm" {
   name        = local.vm_name
   platform_id = "standard-v2"
-  zone        = "ru-central1-a"
+  zone        = var.zones[0]
 
   resources {
     cores  = "2"
@@ -197,7 +201,7 @@ resource "yandex_compute_instance" "nextcloud-vm" {
   }
 
   metadata = {
-    user-data = "#cloud-config\nusers:\n  - name: yc-user\n    groups: sudo\n    shell: /bin/bash\n    sudo: 'ALL=(ALL) NOPASSWD:ALL'\n    ssh-authorized-keys:\n      - ${file(var.ssh_key_path)}"
+    user-data = "#cloud-config\nusers:\n  - name: yc-user\n    groups: sudo\n    shell: /bin/bash\n    sudo: 'ALL=(ALL) NOPASSWD:ALL'\n    ssh_authorized_keys:\n      - ${file(var.ssh_key_path)}"
   }
 }
 
@@ -217,7 +221,7 @@ resource "yandex_mdb_mysql_cluster" "nextcloud-cluster" {
   }
 
   host {
-    zone      = "ru-central1-a"
+    zone      = var.zones[0]
     subnet_id = yandex_vpc_subnet.nextcloud-subnet-a.id
   }
 
