@@ -353,9 +353,8 @@ resource "yandex_compute_instance_group" "nextcloud-ig" {
     boot_disk {
       mode = "READ_WRITE"
       initialize_params {
-        type        = "network-ssd"
         snapshot_id = yandex_compute_snapshot.nextcloud-snapshot.id
-        size        = 24
+        size     = 24
       }
     }
 
